@@ -39,6 +39,7 @@ app.use(
       if (!origin) return callback(null, true);
       const allowedOrigins = [
         env.FRONTEND_URL,
+        'https://connect-x-virat-singhs-projects-5e142460.vercel.app',
         'http://localhost:5173',
         'http://127.0.0.1:5173',
         'http://localhost:5000',
@@ -112,55 +113,61 @@ app.use('/api/webrtc', webrtcRoutes);
 // ==============================================================================
 
 // ==============================================================================
-// 5. STATIC FRONTEND FILES & SPA FALLBACK
+// 5. STATIC FRONTEND ASSETS & SPA FALLBACK
 // ==============================================================================
-const candidateDistDirs = [
-  path.resolve('/app/dist'),
-  path.resolve(__dirname, '../../dist'),
-  path.resolve(process.cwd(), 'dist'),
-  path.resolve(process.cwd(), '../dist'),
-  path.resolve(__dirname, '../../../dist'),
-];
+// Deterministic frontend dist path resolution (robust for Docker /app, root cwd, or relative)
+const getClientDistPath = (): string => {
+  const rootDist = path.resolve(process.cwd(), 'dist');
+  if (fs.existsSync(path.join(rootDist, 'index.html'))) {
+    return rootDist;
+  }
+  const appDist = path.resolve('/app/dist');
+  if (fs.existsSync(path.join(appDist, 'index.html'))) {
+    return appDist;
+  }
+  const relativeDist = path.resolve(__dirname, '../../dist');
+  if (fs.existsSync(path.join(relativeDist, 'index.html'))) {
+    return relativeDist;
+  }
+  return rootDist;
+};
 
-const clientDistPath = candidateDistDirs.find((dir) =>
-  fs.existsSync(path.join(dir, 'index.html'))
-);
+const clientDistPath = getClientDistPath();
+const indexHtmlPath = path.join(clientDistPath, 'index.html');
 
-if (clientDistPath && fs.existsSync(path.join(clientDistPath, 'index.html'))) {
-  const indexHtmlFile = path.join(clientDistPath, 'index.html');
-  logger.info(`Frontend dist located and served from: ${clientDistPath}`);
+logger.info(`Frontend dist located and served from: ${clientDistPath} (index.html exists: ${fs.existsSync(indexHtmlPath)})`);
 
-  // Serve static assets (.js, .css, images, fonts, etc.)
-  app.use(express.static(clientDistPath));
+// 1. Serve static assets (.js, .css, images, fonts, etc.)
+app.use(express.static(clientDistPath));
 
-  // Explicit root route: GET / returns /app/dist/index.html
-  app.get('/', (_req: Request, res: Response) => {
-    res.sendFile(indexHtmlFile);
-  });
+// 2. Explicit root route: GET / returns dist/index.html
+app.get('/', (_req: Request, res: Response) => {
+  res.sendFile(indexHtmlPath);
+});
 
-  // SPA Fallback for client-side routing (Express 4 & 5 compatible middleware)
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    // Only handle GET and HEAD requests for SPA navigation
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      return next();
-    }
+// 3. SPA Fallback for non-API GET requests (Express 4 & 5 compatible middleware)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  // Only handle GET requests for SPA navigation
+  if (req.method !== 'GET') {
+    return next();
+  }
 
-    // Never intercept API endpoints, Socket.IO signaling, or static asset extensions
-    if (
-      req.path === '/api' ||
-      req.path.startsWith('/api/') ||
-      req.path === '/socket.io' ||
-      req.path.startsWith('/socket.io/') ||
-      /\.(js|css|png|jpg|jpeg|gif|svg|ico|json|woff|woff2|ttf|eot|map|webp|avif)$/i.test(req.path)
-    ) {
-      return next();
-    }
+  // Never intercept API endpoints or Socket.IO signaling
+  if (req.path.startsWith('/api/') || req.path === '/api') {
+    return next();
+  }
 
-    return res.sendFile(indexHtmlFile);
-  });
-} else {
-  logger.warn('Frontend dist directory not found. Backend running in API-only mode.');
-}
+  if (req.path.startsWith('/socket.io')) {
+    return next();
+  }
+
+  // Let missing static asset files fall through to 404 instead of returning HTML
+  if (/\.(js|css|png|jpg|jpeg|gif|svg|ico|json|woff|woff2|ttf|eot|map|webp|avif)$/i.test(req.path)) {
+    return next();
+  }
+
+  return res.sendFile(indexHtmlPath);
+});
 
 // ==============================================================================
 // 6. JSON 404 HANDLER

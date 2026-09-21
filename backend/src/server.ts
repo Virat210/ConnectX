@@ -14,6 +14,7 @@ const socketCorsConfig = {
       if (!origin) return callback(null, true);
       const allowedOrigins = [
         env.FRONTEND_URL,
+        'https://connect-x-virat-singhs-projects-5e142460.vercel.app',
         'http://localhost:5173',
         'http://127.0.0.1:5173',
         'http://localhost:5000',
@@ -70,12 +71,8 @@ function startServer() {
   });
 }
 
-// In standalone / Docker / Render mode, start the server listener. In Vercel serverless, do not call listen()
-if (process.env.VERCEL === '1') {
-  connectDB().catch((err: any) => {
-    logger.error('Failed to pre-connect to MongoDB on Vercel initialization:', { error: err.message });
-  });
-} else if (process.env.NODE_ENV !== 'test') {
+// In standalone / Docker / Render mode, start the server listener
+if (process.env.NODE_ENV !== 'test') {
   startServer();
 }
 

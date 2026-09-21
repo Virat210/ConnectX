@@ -1,4 +1,5 @@
-const BASE_URL = import.meta.env.VITE_API_URL || '';
+const rawBaseUrl = import.meta.env.VITE_API_URL || '';
+const BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
 async function request(endpoint, options = {}) {
   const token = localStorage.getItem('connectx_token');
@@ -12,16 +13,33 @@ async function request(endpoint, options = {}) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
+  const formattedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}${formattedEndpoint}`, {
+      ...options,
+      headers,
+      credentials: 'include',
+    });
+  } catch (err) {
+    const targetHost = BASE_URL || window.location.origin;
+    const netError = new Error(
+      err.message === 'Failed to fetch' || err.name === 'TypeError'
+        ? `Network request failed: Unable to reach backend at ${targetHost}. Please verify that the backend is active and VITE_API_URL is configured.`
+        : err.message || 'Network request failed'
+    );
+    netError.code = 'NETWORK_ERROR';
+    netError.details = err;
+    throw netError;
+  }
 
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const error = new Error(data.message || 'Network request failed');
+    const error = new Error(
+      data.message || `Request failed with status ${response.status} (${response.statusText || 'Error'})`
+    );
     error.code = data.code || 'HTTP_ERROR';
     error.status = response.status;
     error.details = data;

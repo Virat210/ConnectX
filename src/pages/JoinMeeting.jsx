@@ -297,7 +297,7 @@ export default function JoinMeeting() {
               />
               <div className="text-xs">
                 <span className="text-stone-400 block text-[10px]">Joining as:</span>
-                <span className="font-semibold text-stone-800 dark:text-white">{user?.fullName || 'Virat Singh'}</span>
+                <span className="font-semibold text-stone-800 dark:text-white">{user?.fullName || user?.name || 'Member'}</span>
               </div>
             </div>
 

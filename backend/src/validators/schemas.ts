@@ -1,21 +1,34 @@
 import { z } from 'zod';
 
 export const registerSchema = z.object({
-  body: z.object({
-    fullName: z.string().min(2, 'Name must be at least 2 characters').max(80).optional(),
-    name: z.string().min(2, 'Name must be at least 2 characters').max(80).optional(),
-    email: z.string().email('Invalid email address'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
-  }).refine((data) => data.fullName || data.name, {
-    message: 'Full name is required',
-    path: ['fullName'],
-  }),
+  body: z
+    .object({
+      fullName: z
+        .string()
+        .trim()
+        .min(2, 'Full name must be at least 2 characters.')
+        .max(80, 'Full name must be at most 80 characters.')
+        .optional(),
+      name: z
+        .string()
+        .trim()
+        .min(2, 'Name must be at least 2 characters.')
+        .max(80, 'Name must be at most 80 characters.')
+        .optional(),
+      email: z.string().trim().toLowerCase().email('Please enter a valid email address.'),
+      password: z.string().min(8, 'Password must be at least 8 characters.'),
+    })
+    .refine((data) => Boolean(data.fullName || data.name), {
+      message: 'Full name is required.',
+      path: ['fullName'],
+    }),
 });
 
 export const loginSchema = z.object({
   body: z.object({
-    email: z.string().email('Invalid email address'),
-    password: z.string().min(1, 'Password is required'),
+    email: z.string().trim().toLowerCase().email('Please enter a valid email address.'),
+    password: z.string().min(1, 'Password is required.'),
+    rememberMe: z.boolean().optional(),
   }),
 });
 
@@ -33,8 +46,8 @@ export const updateProfileSchema = z.object({
 
 export const updatePasswordSchema = z.object({
   body: z.object({
-    currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+    currentPassword: z.string().min(1, 'Current password is required.'),
+    newPassword: z.string().min(8, 'New password must be at least 8 characters.'),
   }),
 });
 

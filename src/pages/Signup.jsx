@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { User, Mail, Lock, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { User, Mail, Lock, Eye, EyeOff, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 import Logo from '../components/Logo';
 import NetworkMesh3D from '../components/NetworkMesh3D';
 import { useAuth } from '../hooks/useAuth';
@@ -40,23 +40,35 @@ export default function Signup() {
 
   const validate = () => {
     const newErrors = {};
-    if (!fullName.trim()) newErrors.fullName = 'Full name is required.';
-    if (!email.trim()) {
-      newErrors.email = 'Email is required.';
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Valid email format required.';
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+
+    if (!trimmedName) {
+      newErrors.fullName = 'Full name is required.';
+    } else if (trimmedName.length < 2) {
+      newErrors.fullName = 'Full name must be at least 2 characters.';
     }
+
+    if (!trimmedEmail) {
+      newErrors.email = 'Email is required.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      newErrors.email = 'Please enter a valid email address.';
+    }
+
     if (!password) {
       newErrors.password = 'Password is required.';
     } else if (password.length < 8) {
-      newErrors.password = 'Must be at least 8 characters.';
+      newErrors.password = 'Password must be at least 8 characters.';
     }
+
     if (password !== confirmPassword) {
       newErrors.confirmPassword = 'Passwords do not match.';
     }
+
     if (!agreedTerms) {
       newErrors.terms = 'You must agree to the Terms of Service.';
     }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -67,18 +79,36 @@ export default function Signup() {
 
     if (!validate()) return;
 
+    setErrors({});
     setIsLoading(true);
     try {
-      await signup(fullName, email, password);
+      const trimmedName = fullName.trim();
+      const normalizedEmail = email.trim().toLowerCase();
+      await signup(trimmedName, normalizedEmail, password);
       playSuccess();
       addToast({
         title: 'Account Created!',
-        description: `Welcome to ConnectX, ${fullName}!`,
-        type: 'success'
+        description: 'Your ConnectX account has been created successfully!',
+        type: 'success',
       });
-      navigate('/dashboard');
+      navigate('/dashboard', { replace: true });
     } catch (err) {
-      setErrors({ form: err.message || 'Registration error. Please try again.' });
+      const isDuplicate =
+        err.status === 409 || err.code === 'EMAIL_ALREADY_EXISTS';
+      const errorMessage = isDuplicate
+        ? 'An account with this email already exists. Please sign in instead.'
+        : err.message || 'Registration error. Please try again.';
+
+      setErrors({
+        form: errorMessage,
+        code: isDuplicate ? 'EMAIL_ALREADY_EXISTS' : err.code,
+      });
+
+      addToast({
+        title: isDuplicate ? 'Email Already Registered' : 'Registration Failed',
+        description: errorMessage,
+        type: 'error',
+      });
     } finally {
       setIsLoading(false);
     }
@@ -110,7 +140,29 @@ export default function Signup() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        {/* Form Error Banner */}
+        {errors.form && (
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex-1 leading-relaxed">
+              <span>{errors.form}</span>
+              {errors.code === 'EMAIL_ALREADY_EXISTS' && (
+                <Link
+                  to="/login"
+                  onClick={playClick}
+                  className="ml-1.5 text-indigo-400 font-semibold hover:underline"
+                >
+                  Sign in instead
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
           {/* Full Name */}
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
@@ -119,12 +171,26 @@ export default function Signup() {
               <input
                 type="text"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  if (errors.fullName || errors.form) {
+                    setErrors((prev) => ({ ...prev, fullName: null, form: null, code: null }));
+                  }
+                }}
                 placeholder="Virat Singh"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className={`w-full bg-slate-950 border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors ${
+                  errors.fullName
+                    ? 'border-rose-500 focus:border-rose-400'
+                    : 'border-slate-800 focus:border-indigo-500'
+                }`}
               />
             </div>
-            {errors.fullName && <p className="text-[11px] text-rose-400 mt-1">{errors.fullName}</p>}
+            {errors.fullName && (
+              <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 shrink-0" />
+                <span>{errors.fullName}</span>
+              </p>
+            )}
           </div>
 
           {/* Email */}
@@ -135,12 +201,26 @@ export default function Signup() {
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errors.email || errors.form) {
+                    setErrors((prev) => ({ ...prev, email: null, form: null, code: null }));
+                  }
+                }}
                 placeholder="virat@company.com"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className={`w-full bg-slate-950 border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors ${
+                  errors.email
+                    ? 'border-rose-500 focus:border-rose-400'
+                    : 'border-slate-800 focus:border-indigo-500'
+                }`}
               />
             </div>
-            {errors.email && <p className="text-[11px] text-rose-400 mt-1">{errors.email}</p>}
+            {errors.email && (
+              <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 shrink-0" />
+                <span>{errors.email}</span>
+              </p>
+            )}
           </div>
 
           {/* Password */}
@@ -151,14 +231,24 @@ export default function Signup() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (errors.password || errors.form) {
+                    setErrors((prev) => ({ ...prev, password: null, form: null, code: null }));
+                  }
+                }}
                 placeholder="At least 8 characters"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className={`w-full bg-slate-950 border rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors ${
+                  errors.password
+                    ? 'border-rose-500 focus:border-rose-400'
+                    : 'border-slate-800 focus:border-indigo-500'
+                }`}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="text-slate-400 hover:text-white absolute right-3.5 top-1/2 -translate-y-1/2 p-0.5"
+                title={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -183,7 +273,12 @@ export default function Signup() {
                 </div>
               </div>
             )}
-            {errors.password && <p className="text-[11px] text-rose-400 mt-1">{errors.password}</p>}
+            {errors.password && (
+              <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 shrink-0" />
+                <span>{errors.password}</span>
+              </p>
+            )}
           </div>
 
           {/* Confirm Password */}
@@ -192,14 +287,28 @@ export default function Signup() {
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (errors.confirmPassword || errors.form) {
+                    setErrors((prev) => ({ ...prev, confirmPassword: null, form: null, code: null }));
+                  }
+                }}
                 placeholder="Re-enter password"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className={`w-full bg-slate-950 border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors ${
+                  errors.confirmPassword
+                    ? 'border-rose-500 focus:border-rose-400'
+                    : 'border-slate-800 focus:border-indigo-500'
+                }`}
               />
             </div>
-            {errors.confirmPassword && <p className="text-[11px] text-rose-400 mt-1">{errors.confirmPassword}</p>}
+            {errors.confirmPassword && (
+              <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 shrink-0" />
+                <span>{errors.confirmPassword}</span>
+              </p>
+            )}
           </div>
 
           {/* Terms Checkbox */}
@@ -208,14 +317,22 @@ export default function Signup() {
               <input
                 type="checkbox"
                 checked={agreedTerms}
-                onChange={(e) => setAgreedTerms(e.target.checked)}
+                onChange={(e) => {
+                  setAgreedTerms(e.target.checked);
+                  if (errors.terms) setErrors((prev) => ({ ...prev, terms: null }));
+                }}
                 className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-indigo-500 mt-0.5"
               />
               <span className="text-[11px] text-slate-400 leading-tight">
                 I agree to the <a href="#" className="text-indigo-400 hover:underline">Terms of Service</a> and <a href="#" className="text-indigo-400 hover:underline">Privacy Policy</a>
               </span>
             </label>
-            {errors.terms && <p className="text-[11px] text-rose-400 mt-1">{errors.terms}</p>}
+            {errors.terms && (
+              <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 shrink-0" />
+                <span>{errors.terms}</span>
+              </p>
+            )}
           </div>
 
           {/* Submit */}

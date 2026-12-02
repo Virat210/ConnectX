@@ -79,8 +79,7 @@ export function MeetingProvider({ children }) {
   // Load real meetings from backend on mount or auth change
   const refreshMeetings = useCallback(async () => {
     try {
-      const token = localStorage.getItem('connectx_token');
-      if (token && user && user.id) {
+      if (user && user.id) {
         const data = await meetingApi.list();
         if (data) {
           setScheduledMeetings(data.scheduled || []);
@@ -288,7 +287,7 @@ export function MeetingProvider({ children }) {
     const selfUser = {
       meetingId: targetMeetingId,
       userId: user?.id || `guest-${Date.now()}`,
-      name: user?.fullName || user?.name || 'Virat Singh',
+      name: user?.fullName || user?.name || 'ConnectX Member',
       avatar: user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
       isMuted,
       isCameraOff,

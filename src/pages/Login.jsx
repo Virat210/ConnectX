@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 import Logo from '../components/Logo';
 import NetworkMesh3D from '../components/NetworkMesh3D';
 import { useAuth } from '../hooks/useAuth';
@@ -20,18 +20,18 @@ export default function Login() {
   const { addToast } = useToast();
   const { playClick, playSuccess } = useSound();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const validate = () => {
     const newErrors = {};
-    if (!email.trim()) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
       newErrors.email = 'Email address is required.';
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       newErrors.email = 'Please enter a valid email address.';
     }
     if (!password) {
       newErrors.password = 'Password is required.';
-    } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters.';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -43,18 +43,26 @@ export default function Login() {
 
     if (!validate()) return;
 
+    setErrors({});
     setIsLoading(true);
     try {
-      const loggedUser = await login(email, password);
+      const loggedUser = await login(email.trim().toLowerCase(), password, rememberMe);
       playSuccess();
       addToast({
         title: `Welcome back, ${loggedUser?.name || 'User'}!`,
-        description: 'Successfully authenticated to ConnectX.',
+        description: 'Successfully signed in to ConnectX.',
         type: 'success'
       });
-      navigate('/dashboard');
+      const destination = location.state?.from?.pathname || '/dashboard';
+      navigate(destination, { replace: true });
     } catch (err) {
-      setErrors({ form: err.message || 'Authentication failed. Please check credentials.' });
+      const message = err.message || 'Authentication failed. Please check credentials.';
+      setErrors({ form: message });
+      addToast({
+        title: err.status === 403 ? 'Account Suspended' : 'Sign In Failed',
+        description: message,
+        type: 'error'
+      });
     } finally {
       setIsLoading(false);
     }
@@ -110,7 +118,9 @@ export default function Login() {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
-                  if (errors.email) setErrors((prev) => ({ ...prev, email: null }));
+                  if (errors.email || errors.form) {
+                    setErrors((prev) => ({ ...prev, email: null, form: null }));
+                  }
                 }}
                 placeholder="name@company.com"
                 className={`w-full bg-slate-950 border rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors ${
@@ -143,7 +153,9 @@ export default function Login() {
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
-                  if (errors.password) setErrors((prev) => ({ ...prev, password: null }));
+                  if (errors.password || errors.form) {
+                    setErrors((prev) => ({ ...prev, password: null, form: null }));
+                  }
                 }}
                 placeholder="••••••••"
                 className={`w-full bg-slate-950 border rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors ${

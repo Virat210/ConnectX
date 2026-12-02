@@ -22,10 +22,11 @@ const resolveDefaultFrontendUrl = (): string => {
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5000),
-  MONGODB_URI: z.string().default('mongodb://127.0.0.1:27017/connectx'),
+  MONGODB_URI: z.string().optional().default(''),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   JWT_REFRESH_SECRET: z.string().min(16, 'JWT_REFRESH_SECRET must be at least 16 characters'),
   FRONTEND_URL: z.string().default(resolveDefaultFrontendUrl),
+  CORS_ORIGINS: z.string().optional().default(''),
   RESEND_API_KEY: z.string().optional().default(''),
   RESEND_FROM_EMAIL: z.string().default('onboarding@resend.dev'),
   SUPPORT_EMAIL: z.string().email().default('viratchauhan1010@gmail.com'),
@@ -46,4 +47,23 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+const rawEnv = parsed.data;
+const isProduction = rawEnv.NODE_ENV === 'production';
+
+// Never silently fall back to local MongoDB in production
+const resolvedMongoUri = rawEnv.MONGODB_URI.trim()
+  ? rawEnv.MONGODB_URI.trim()
+  : isProduction
+    ? ''
+    : 'mongodb://127.0.0.1:27017/connectx';
+
+if (isProduction && (!resolvedMongoUri || /127\.0\.0\.1|localhost/i.test(resolvedMongoUri))) {
+  console.error(
+    '❌ Production MONGODB_URI is missing or points to localhost. Database-dependent routes will reject requests until a valid MongoDB Atlas URI is configured.'
+  );
+}
+
+export const env = {
+  ...rawEnv,
+  MONGODB_URI: resolvedMongoUri,
+};

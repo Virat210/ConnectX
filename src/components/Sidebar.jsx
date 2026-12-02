@@ -27,10 +27,10 @@ export default function Sidebar({ mobileOpen = false, setMobileOpen = () => {} }
   const { soundEnabled, toggleSound, playClick } = useSound();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     playClick();
-    logout();
-    navigate('/login');
+    await logout();
+    navigate('/login', { replace: true });
   };
 
   const navItems = [
@@ -130,8 +130,8 @@ export default function Sidebar({ mobileOpen = false, setMobileOpen = () => {} }
           />
           {!collapsed && (
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-stone-900 dark:text-white truncate leading-tight">{user?.name || 'Virat'}</p>
-              <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">{user?.email || 'virat@connectx.io'}</p>
+              <p className="text-xs font-bold text-stone-900 dark:text-white truncate leading-tight">{user?.name || 'Member'}</p>
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">{user?.email || ''}</p>
             </div>
           )}
           {!collapsed && (

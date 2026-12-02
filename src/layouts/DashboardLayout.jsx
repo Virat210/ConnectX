@@ -88,7 +88,7 @@ export default function DashboardLayout() {
 
             <div>
               <h1 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 dark:text-white font-display">
-                {getGreeting()}, {user?.name || 'Virat'}
+                {getGreeting()}, {user?.name || 'Member'}
               </h1>
               <p className="text-xs text-stone-500 dark:text-stone-400 hidden sm:block">
                 Ready to connect with your team?
@@ -172,7 +172,7 @@ export default function DashboardLayout() {
                 className="w-8 h-8 rounded-full object-cover ring-2 ring-stone-300 dark:ring-stone-700"
               />
               <span className="hidden xl:inline text-xs font-semibold text-stone-800 dark:text-stone-200">
-                {user?.name || 'Virat'}
+                {user?.name || 'Member'}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-stone-400 hidden sm:inline" />
             </Link>

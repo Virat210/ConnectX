@@ -1,106 +1,132 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authApi } from '../utils/api';
-import { currentUser as defaultFallbackUser } from '../data/mockUsers';
+import { disconnectSocket } from '../utils/socket';
 
 const AuthContext = createContext();
 
+function clearLocalSession() {
+  localStorage.removeItem('connectx_token');
+  localStorage.removeItem('connectx_user');
+  localStorage.removeItem('connectx_session');
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('connectx_user');
-      return saved ? JSON.parse(saved) : defaultFallbackUser;
-    } catch {
-      return defaultFallbackUser;
-    }
-  });
-
-  const [token, setToken] = useState(() => localStorage.getItem('connectx_token'));
-  const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('connectx_token'));
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [sessionChecked, setSessionChecked] = useState(false);
 
-  // Validate session on mount
-  useEffect(() => {
-    async function loadUser() {
-      const savedToken = localStorage.getItem('connectx_token');
-      if (savedToken) {
-        try {
-          const remoteUser = await authApi.getMe();
-          if (remoteUser) {
-            setUser(remoteUser);
-            setIsAuthenticated(true);
-            localStorage.setItem('connectx_user', JSON.stringify(remoteUser));
-          }
-        } catch (err) {
-          console.warn('Session expired or invalid:', err.message);
-          // Only clear if 401
-          if (err.status === 401) {
-            localStorage.removeItem('connectx_token');
-            localStorage.removeItem('connectx_user');
-            setIsAuthenticated(false);
-          }
-        }
-      } else {
-        setIsAuthenticated(false);
-      }
-      setLoading(false);
-    }
-
-    loadUser();
+  const clearSessionState = useCallback(() => {
+    clearLocalSession();
+    setUser(null);
+    setToken(null);
+    setIsAuthenticated(false);
   }, []);
 
-  // Sync user changes to localStorage
-  useEffect(() => {
-    if (user) {
-      try {
-        localStorage.setItem('connectx_user', JSON.stringify(user));
-      } catch (e) {
-        console.warn('Failed to save user session:', e);
-      }
+  const applyAuthenticatedSession = useCallback((authenticatedUser, accessToken) => {
+    if (!authenticatedUser) {
+      clearSessionState();
+      return;
     }
-  }, [user]);
-
-  const login = async (email, password) => {
-    const data = await authApi.login(email, password);
-    const loggedUser = data.user;
-    setUser(loggedUser);
+    setUser(authenticatedUser);
     setIsAuthenticated(true);
-    setToken(data.tokens?.accessToken);
-    return loggedUser;
+    setToken(accessToken || localStorage.getItem('connectx_token') || null);
+    localStorage.setItem('connectx_user', JSON.stringify(authenticatedUser));
+    localStorage.setItem('connectx_session', 'active');
+    if (accessToken) {
+      localStorage.setItem('connectx_token', accessToken);
+    }
+  }, [clearSessionState]);
+
+  const verifySession = useCallback(async () => {
+    setLoading(true);
+    try {
+      const remoteUser = await authApi.getMe();
+      if (remoteUser) {
+        applyAuthenticatedSession(remoteUser, localStorage.getItem('connectx_token'));
+        return remoteUser;
+      }
+      clearSessionState();
+      return null;
+    } catch {
+      clearSessionState();
+      return null;
+    } finally {
+      setSessionChecked(true);
+      setLoading(false);
+    }
+  }, [applyAuthenticatedSession, clearSessionState]);
+
+  // Validate session on mount only when prior session hints exist to avoid unnecessary 401s on public pages
+  useEffect(() => {
+    const hasToken = Boolean(localStorage.getItem('connectx_token'));
+    const hasSessionHint =
+      localStorage.getItem('connectx_session') === 'active' ||
+      Boolean(localStorage.getItem('connectx_user'));
+
+    if (!hasToken && !hasSessionHint) {
+      setLoading(false);
+      return;
+    }
+
+    verifySession();
+  }, [verifySession]);
+
+  // Listen for session expiration triggered by API client refresh failure
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      clearSessionState();
+      setSessionChecked(true);
+      setLoading(false);
+    };
+
+    window.addEventListener('connectx:auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('connectx:auth-expired', handleAuthExpired);
+  }, [clearSessionState]);
+
+  const login = async (email, password, rememberMe = true) => {
+    const data = await authApi.login(email, password, rememberMe);
+    if (!data?.user) {
+      throw new Error('Authentication failed: invalid server response.');
+    }
+    applyAuthenticatedSession(data.user, data.tokens?.accessToken);
+    setSessionChecked(true);
+    return data.user;
   };
 
   const signup = async (fullName, email, password) => {
     const data = await authApi.register(fullName, email, password);
-    const newUser = data.user;
-    setUser(newUser);
-    setIsAuthenticated(true);
-    setToken(data.tokens?.accessToken);
-    return newUser;
+    if (!data?.user) {
+      throw new Error('Registration failed: invalid server response.');
+    }
+    applyAuthenticatedSession(data.user, data.tokens?.accessToken);
+    setSessionChecked(true);
+    return data.user;
   };
 
   const logout = async () => {
     try {
       await authApi.logout();
     } catch (e) {
-      console.warn('Error during logout:', e);
+      console.warn('Error during logout:', e.message);
     } finally {
-      localStorage.removeItem('connectx_token');
-      localStorage.removeItem('connectx_user');
-      setUser(defaultFallbackUser);
-      setIsAuthenticated(false);
-      setToken(null);
+      clearSessionState();
+      setSessionChecked(true);
+      disconnectSocket();
     }
   };
 
   const updateProfile = async (updatedData) => {
-    try {
-      const remoteUpdated = await authApi.updateProfile(updatedData);
-      setUser(prev => ({ ...prev, ...remoteUpdated }));
-      return remoteUpdated;
-    } catch (err) {
-      // Optimistic local update fallback
-      setUser(prev => ({ ...prev, ...updatedData }));
-      throw err;
+    const remoteUpdated = await authApi.updateProfile(updatedData);
+    if (remoteUpdated) {
+      setUser((prev) => {
+        const nextUser = { ...(prev || {}), ...remoteUpdated };
+        localStorage.setItem('connectx_user', JSON.stringify(nextUser));
+        return nextUser;
+      });
     }
+    return remoteUpdated;
   };
 
   return (
@@ -110,6 +136,8 @@ export function AuthProvider({ children }) {
         token,
         isAuthenticated,
         loading,
+        sessionChecked,
+        verifySession,
         login,
         signup,
         logout,

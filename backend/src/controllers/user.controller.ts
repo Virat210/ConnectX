@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User';
 import { Notification } from '../models/Notification';
+import { clearAuthCookies } from './auth.controller';
 
 export class UserController {
   static async getProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -85,8 +86,7 @@ export class UserController {
     try {
       const userId = req.user!.userId;
       await User.findByIdAndDelete(userId);
-      res.clearCookie('access_token');
-      res.clearCookie('refresh_token');
+      clearAuthCookies(res);
       res.status(200).json({ success: true, message: 'Account deleted successfully.' });
     } catch (err) {
       next(err);

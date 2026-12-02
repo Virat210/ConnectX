@@ -26,9 +26,9 @@ export default function Profile() {
   const { playClick, playSuccess } = useSound();
   const fileInputRef = useRef(null);
 
-  const [name, setName] = useState(user?.fullName || user?.name || 'Virat Singh');
-  const [email, setEmail] = useState(user?.email || 'viratchauhan1010@gmail.com');
-  const [title, setTitle] = useState(user?.title || 'Principal Engineer');
+  const [name, setName] = useState(user?.fullName || user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [title, setTitle] = useState(user?.title || 'Member');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -235,8 +235,8 @@ export default function Profile() {
           description: 'Your account has been deleted permanently.',
           type: 'info'
         });
-        logout();
-        navigate('/login');
+        await logout();
+        navigate('/login', { replace: true });
       } catch (err) {
         addToast({
           title: 'Deletion Failed',
@@ -292,7 +292,7 @@ export default function Profile() {
         <div className="text-center sm:text-left space-y-2 flex-1">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              {user?.fullName || 'Virat Singh'}
+              {user?.fullName || user?.name || 'Member'}
             </h2>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 w-fit mx-auto sm:mx-0">
               <Shield className="w-3.5 h-3.5" />

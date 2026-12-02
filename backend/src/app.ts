@@ -5,9 +5,10 @@ import cookieParser from 'cookie-parser';
 import path from 'path';
 import fs from 'fs';
 import { env } from './config/env';
+import { corsOriginValidator } from './config/cors';
 import { apiLimiter } from './middleware/rateLimiter';
 import { errorHandler } from './middleware/errorHandler';
-import { connectDB } from './config/db';
+import { connectDB, getDBStatus } from './config/db';
 import { logger } from './utils/logger';
 
 import authRoutes from './routes/auth.routes';
@@ -32,38 +33,16 @@ app.use(
   })
 );
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps, same-origin fetch, server-to-server)
-      if (!origin) return callback(null, true);
-      const allowedOrigins = [
-        env.FRONTEND_URL,
-        'https://connect-x-virat-singhs-projects-5e142460.vercel.app',
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        'http://localhost:5000',
-        'http://127.0.0.1:5000',
-        'http://localhost:10000',
-        'http://127.0.0.1:10000',
-      ];
-      if (
-        allowedOrigins.includes(origin) ||
-        origin.startsWith('http://localhost:') ||
-        origin.endsWith('.onrender.com') ||
-        origin.endsWith('.vercel.app') ||
-        (process.env.VERCEL_URL && origin.includes(process.env.VERCEL_URL)) ||
-        (process.env.VERCEL_PROJECT_PRODUCTION_URL && origin.includes(process.env.VERCEL_PROJECT_PRODUCTION_URL))
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, true);
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-  })
-);
+const corsOptions: cors.CorsOptions = {
+  origin: corsOriginValidator,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // ==============================================================================
 // 2. JSON & BODY PARSER MIDDLEWARE
@@ -72,10 +51,28 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
+// Health Check (mounted before DB gate so platform uptime probes stay responsive and report DB state)
+app.get(['/api/health', '/health'], async (_req: Request, res: Response) => {
+  try {
+    await connectDB();
+  } catch {
+    // Reported below via getDBStatus()
+  }
+  const dbStatus = getDBStatus();
+  res.status(200).json({
+    status: dbStatus.connected ? 'healthy' : 'degraded',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: env.NODE_ENV,
+    database: dbStatus,
+    serverless: process.env.VERCEL === '1',
+  });
+});
+
 // Global API rate limiting
 app.use('/api', apiLimiter);
 
-// Database check exclusively for /api routes (prevents blocking static assets/SPA)
+// Database check exclusively for /api routes (fails with 503 if MongoDB is unavailable)
 app.use('/api', async (_req: Request, _res: Response, next: NextFunction) => {
   try {
     await connectDB();
@@ -88,17 +85,6 @@ app.use('/api', async (_req: Request, _res: Response, next: NextFunction) => {
 // ==============================================================================
 // 3. API ROUTES (All prefixed with /api/*)
 // ==============================================================================
-// Health Check (supports both /api/health and /health)
-app.get(['/api/health', '/health'], (_req: Request, res: Response) => {
-  res.status(200).json({
-    status: 'healthy',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    environment: env.NODE_ENV,
-    serverless: process.env.VERCEL === '1',
-  });
-});
-
 // REST API Route Mounts
 app.use('/api/auth', authRoutes);
 app.use('/api/meetings', meetingRoutes);

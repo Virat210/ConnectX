@@ -2,6 +2,7 @@ import http from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import app from './app';
 import { env } from './config/env';
+import { corsOriginValidator } from './config/cors';
 import { connectDB } from './config/db';
 import { logger } from './utils/logger';
 import { setupMeetingSockets } from './sockets/meeting.socket';
@@ -10,30 +11,7 @@ const server = http.createServer(app);
 
 const socketCorsConfig = {
   cors: {
-    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-      if (!origin) return callback(null, true);
-      const allowedOrigins = [
-        env.FRONTEND_URL,
-        'https://connect-x-virat-singhs-projects-5e142460.vercel.app',
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        'http://localhost:5000',
-        'http://127.0.0.1:5000',
-        'http://localhost:10000',
-        'http://127.0.0.1:10000',
-      ];
-      if (
-        allowedOrigins.includes(origin) ||
-        origin.startsWith('http://localhost:') ||
-        origin.endsWith('.onrender.com') ||
-        origin.endsWith('.vercel.app') ||
-        (process.env.VERCEL_URL && origin.includes(process.env.VERCEL_URL)) ||
-        (process.env.VERCEL_PROJECT_PRODUCTION_URL && origin.includes(process.env.VERCEL_PROJECT_PRODUCTION_URL))
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, true);
-    },
+    origin: corsOriginValidator,
     credentials: true,
     methods: ['GET', 'POST'],
   },
